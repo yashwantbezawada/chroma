@@ -4,6 +4,7 @@ use super::{Metadata, MetadataValueConversionError};
 use crate::{
     chroma_proto, test_segment, CollectionConfiguration, InternalCollectionConfiguration, KnnIndex,
     Schema, SchemaError, Segment, SegmentScope, UpdateCollectionConfiguration, UpdateMetadata,
+    VectorIndexConfiguration,
 };
 use chroma_error::{ChromaError, ErrorCodes};
 use serde::{Deserialize, Serialize};
@@ -239,6 +240,29 @@ impl Collection {
         self.config = InternalCollectionConfiguration::try_from(&reconciled_schema)
             .map_err(|reason| SchemaError::InvalidSchema { reason })?;
         self.schema = Some(reconciled_schema);
+
+        Ok(())
+    }
+
+    /// Reconcile the collection schema and configuration when serving read requests.
+    ///
+    /// The read path needs to tolerate collections that only have a configuration persisted.
+    /// This helper hydrates `schema` from the stored configuration when needed, or regenerates
+    /// the configuration from the existing schema to keep both representations consistent.
+    pub fn reconcile_schema_for_read(&mut self) -> Result<(), SchemaError> {
+        if let Some(schema) = self.schema.as_ref() {
+            self.config = InternalCollectionConfiguration::try_from(schema)
+                .map_err(|reason| SchemaError::InvalidSchema { reason })?;
+        } else {
+            let knn_index = match self.config.vector_index {
+                VectorIndexConfiguration::Hnsw(_) => KnnIndex::Hnsw,
+                VectorIndexConfiguration::Spann(_) => KnnIndex::Spann,
+            };
+            self.schema = Some(Schema::convert_collection_config_to_schema(
+                &self.config,
+                knn_index,
+            )?);
+        }
 
         Ok(())
     }

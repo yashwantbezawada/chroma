@@ -97,9 +97,12 @@ impl DistributedHNSWSegmentWriter {
     ) -> Result<Box<DistributedHNSWSegmentWriter>, Box<DistributedHNSWSegmentFromSegmentError>>
     {
         let hnsw_configuration = collection
-            .config
-            .get_hnsw_config_with_legacy_fallback(segment)
+            .schema
+            .as_ref()
+            .map(|schema| schema.get_internal_hnsw_config_with_legacy_fallback(segment))
+            .transpose()
             .map_err(DistributedHNSWSegmentFromSegmentError::InvalidHnswConfiguration)?
+            .flatten()
             .ok_or(DistributedHNSWSegmentFromSegmentError::MissingHnswConfiguration)?;
 
         // TODO: this is hacky, we use the presence of files to determine if we need to load or create the index
@@ -314,9 +317,12 @@ impl DistributedHNSWSegmentReader {
     ) -> Result<Box<DistributedHNSWSegmentReader>, Box<DistributedHNSWSegmentFromSegmentError>>
     {
         let hnsw_configuration = collection
-            .config
-            .get_hnsw_config_with_legacy_fallback(segment)
+            .schema
+            .as_ref()
+            .map(|schema| schema.get_internal_hnsw_config_with_legacy_fallback(segment))
+            .transpose()
             .map_err(DistributedHNSWSegmentFromSegmentError::InvalidHnswConfiguration)?
+            .flatten()
             .ok_or(DistributedHNSWSegmentFromSegmentError::MissingHnswConfiguration)?;
 
         // TODO: this is hacky, we use the presence of files to determine if we need to load or create the index
@@ -394,7 +400,7 @@ pub mod test {
     use chroma_index::{HnswIndexConfig, DEFAULT_MAX_ELEMENTS};
     use chroma_types::{
         Collection, CollectionUuid, InternalCollectionConfiguration, InternalHnswConfiguration,
-        Segment, SegmentUuid,
+        KnnIndex, Schema, Segment, SegmentUuid,
     };
     use tempfile::tempdir;
     use uuid::Uuid;
@@ -423,18 +429,20 @@ pub mod test {
             config.persist_path,
             Some(persist_path.to_str().unwrap().to_string())
         );
+        let config = InternalCollectionConfiguration {
+            vector_index: chroma_types::VectorIndexConfiguration::Hnsw(InternalHnswConfiguration {
+                max_neighbors: 10,
+                ..Default::default()
+            }),
+            embedding_function: None,
+        };
 
         // Try partial override
         let collection = Collection {
-            config: InternalCollectionConfiguration {
-                vector_index: chroma_types::VectorIndexConfiguration::Hnsw(
-                    InternalHnswConfiguration {
-                        max_neighbors: 10,
-                        ..Default::default()
-                    },
-                ),
-                embedding_function: None,
-            },
+            config: config.clone(),
+            schema: Some(
+                Schema::convert_collection_config_to_schema(&config, KnnIndex::Hnsw).unwrap(),
+            ),
             ..Default::default()
         };
 
@@ -448,9 +456,12 @@ pub mod test {
         };
 
         let hnsw_params = collection
-            .config
-            .get_hnsw_config_with_legacy_fallback(&segment)
+            .schema
+            .as_ref()
+            .map(|schema| schema.get_internal_hnsw_config_with_legacy_fallback(&segment))
+            .transpose()
             .unwrap()
+            .flatten()
             .unwrap();
         let config = HnswIndexConfig::new_persistent(
             hnsw_params.max_neighbors,

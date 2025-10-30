@@ -112,14 +112,14 @@ impl SpannSegmentWriter {
             return Err(SpannSegmentWriterError::InvalidArgument);
         }
 
-        let reconciled_schema = Schema::reconcile_schema_and_config(
-            collection.schema.as_ref(),
-            Some(&collection.config),
-            KnnIndex::Spann,
-        )
-        .map_err(SpannSegmentWriterError::InvalidSchema)?;
+        let schema = if let Some(schema) = &collection.schema {
+            schema.clone()
+        } else {
+            Schema::convert_collection_config_to_schema(&collection.config, KnnIndex::Spann)
+                .map_err(SpannSegmentWriterError::InvalidSchema)?
+        };
 
-        let params = reconciled_schema
+        let params = schema
             .get_internal_spann_config()
             .ok_or(SpannSegmentWriterError::MissingSpannConfiguration)?;
 
@@ -690,8 +690,8 @@ mod test {
             ..Default::default()
         };
         collection.schema = Some(
-            Schema::reconcile_schema_and_config(None, Some(&collection.config), KnnIndex::Spann)
-                .expect("Error reconciling schema for test collection"),
+            Schema::convert_collection_config_to_schema(&collection.config, KnnIndex::Spann)
+                .expect("Error converting config to schema for test collection"),
         );
 
         let pl_block_size = 5 * 1024 * 1024;
@@ -927,8 +927,8 @@ mod test {
             ..Default::default()
         };
         collection.schema = Some(
-            Schema::reconcile_schema_and_config(None, Some(&collection.config), KnnIndex::Spann)
-                .expect("Error reconciling schema for test collection"),
+            Schema::convert_collection_config_to_schema(&collection.config, KnnIndex::Spann)
+                .expect("Error converting config to schema for test collection"),
         );
 
         let pl_block_size = 5 * 1024 * 1024;
@@ -1089,8 +1089,8 @@ mod test {
             ..Default::default()
         };
         collection.schema = Some(
-            Schema::reconcile_schema_and_config(None, Some(&collection.config), KnnIndex::Spann)
-                .expect("Error reconciling schema for test collection"),
+            Schema::convert_collection_config_to_schema(&collection.config, KnnIndex::Spann)
+                .expect("Error converting config to schema for test collection"),
         );
 
         let segment_id = SegmentUuid::new();
@@ -1220,8 +1220,8 @@ mod test {
             ..Default::default()
         };
         collection.schema = Some(
-            Schema::reconcile_schema_and_config(None, Some(&collection.config), KnnIndex::Spann)
-                .expect("Error reconciling schema for test collection"),
+            Schema::convert_collection_config_to_schema(&collection.config, KnnIndex::Spann)
+                .expect("Error converting config to schema for test collection"),
         );
 
         let pl_block_size = 5 * 1024 * 1024;
