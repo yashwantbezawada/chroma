@@ -1,12 +1,12 @@
-mod count;
-pub mod spann_knn;
-pub(crate) use compact::*;
-pub(crate) use count::*;
-
-mod compact;
+pub mod apply_data_orchestrator;
+pub(crate) mod compact;
+pub(crate) mod count;
+pub mod data_fetch_orchestrator;
 pub mod get;
 pub mod knn;
 pub mod knn_filter;
 pub mod projection;
 pub mod rank;
+pub mod register_orchestrator;
+pub mod spann_knn;
 pub mod sparse_knn;
